@@ -1,0 +1,17 @@
+<RCC>
+    <qresource prefix="/art">
+        <file>hero.png</file>
+        <file>app.ico</file>
+        <file>gems/red.png</file>
+        <file>gems/orange.png</file>
+        <file>gems/yellow.png</file>
+        <file>gems/green.png</file>
+        <file>gems/blue.png</file>
+        <file>gems/purple.png</file>
+        <file>medieval/background.png</file>
+        <file>medieval/board.png</file>
+        <file>medieval/panel.png</file>
+        <file>medieval/tile.png</file>
+        <file>medieval/digits.png</file>
+    </qresource>
+</RCC>
