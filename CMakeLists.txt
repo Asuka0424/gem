@@ -42,6 +42,13 @@ if(QT_FOUND)
     )
     target_link_libraries(gem-crush PRIVATE gemcore Qt${QT_VERSION_MAJOR}::Widgets)
 
+    add_executable(controller_tests
+        tests/test_controller.cpp
+        src/game/GameController.cpp
+    )
+    target_link_libraries(controller_tests PRIVATE gemcore Qt${QT_VERSION_MAJOR}::Widgets)
+    add_test(NAME controller_tests COMMAND controller_tests)
+
     message(STATUS "Qt ${QT_VERSION_MAJOR} 已找到，将编译图形界面 gem-crush")
 else()
     message(WARNING "未找到 Qt：只编译核心测试 core_tests。装好 Qt 后重新 configure 即可出界面。")
