@@ -14,4 +14,14 @@
         <file>medieval/tile.png</file>
         <file>medieval/digits.png</file>
     </qresource>
+    <qresource prefix="/">
+        <file>sounds/swap.wav</file>
+        <file>sounds/match.wav</file>
+        <file>sounds/combo2.wav</file>
+        <file>sounds/combo3.wav</file>
+        <file>sounds/combo4.wav</file>
+        <file>sounds/combo5.wav</file>
+        <file>sounds/return.wav</file>
+        <file>sounds/win.wav</file>
+    </qresource>
 </RCC>

@@ -1,14 +1,20 @@
 #include "core/Board.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <random>
 #include <vector>
 
 namespace {
 
-// 全局随机数发生器：固定种子，方便复现问题
+// 全局随机数发生器：默认用时间加随机设备播种，每局棋盘自然不同
 std::mt19937& rng() {
-    static std::mt19937 gen{20260103u};
+    static std::mt19937 gen{[] {
+        const auto now = std::chrono::high_resolution_clock::now().time_since_epoch().count();
+        std::random_device device;
+        return static_cast<std::uint32_t>(now) ^ device();
+    }()};
     return gen;
 }
 
@@ -83,16 +89,25 @@ void fillWithoutMatch(Board& b) {
             b.set(Pos{r, c}, Gem{pickWithoutMatch(b, Pos{r, c}), 0});
 }
 
-}  // namespace
-
-Board::Board() {
+void fillInitial(Board& b) {
     // 生成时保证初始无三连，且至少存在一步可解：不满足就整盘重铺。
     // 8x8 六色盘面重铺失败概率极低，500 次是纯防御上限。
     for (int attempt = 0; attempt < 500; ++attempt) {
-        fillWithoutMatch(*this);
-        if (hasValidMove()) return;
+        fillWithoutMatch(b);
+        if (b.hasValidMove()) return;
     }
-    shuffle();      // 正常走不到这里，留作最后兜底
+    b.shuffle();      // 正常走不到这里，留作最后兜底
+}
+
+}  // namespace
+
+Board::Board() {
+    fillInitial(*this);
+}
+
+Board::Board(std::uint32_t seed) {
+    rng().seed(seed);
+    fillInitial(*this);
 }
 
 bool Board::inside(Pos p) const {
@@ -172,7 +187,7 @@ std::vector<Pos> Board::refill() {
     return spawned;
 }
 
-bool Board::hasValidMove() const {
+bool Board::findValidMove(Pos& a, Pos& b) const {
     // 在副本上试探，保证 const 且不留下副作用。
     // 只枚举右邻与下邻，每对相邻格恰好覆盖一次；
     // 稳定盘面上一次交换只动两格，新三连必过其中之一，故只查这两格就够。
@@ -180,25 +195,39 @@ bool Board::hasValidMove() const {
 
     for (int r = 0; r < kRows; ++r) {
         for (int c = 0; c < kCols; ++c) {
-            const Pos a{r, c};
+            const Pos first{r, c};
 
             if (c + 1 < kCols) {
-                const Pos b{r, c + 1};
-                tmp.swap(a, b);
-                const bool ok = inMatch(tmp, a) || inMatch(tmp, b);
-                tmp.swap(a, b);
-                if (ok) return true;
+                const Pos second{r, c + 1};
+                tmp.swap(first, second);
+                const bool ok = inMatch(tmp, first) || inMatch(tmp, second);
+                tmp.swap(first, second);
+                if (ok) {
+                    a = first;
+                    b = second;
+                    return true;
+                }
             }
             if (r + 1 < kRows) {
-                const Pos b{r + 1, c};
-                tmp.swap(a, b);
-                const bool ok = inMatch(tmp, a) || inMatch(tmp, b);
-                tmp.swap(a, b);
-                if (ok) return true;
+                const Pos second{r + 1, c};
+                tmp.swap(first, second);
+                const bool ok = inMatch(tmp, first) || inMatch(tmp, second);
+                tmp.swap(first, second);
+                if (ok) {
+                    a = first;
+                    b = second;
+                    return true;
+                }
             }
         }
     }
     return false;
+}
+
+bool Board::hasValidMove() const {
+    Pos a;
+    Pos b;
+    return findValidMove(a, b);
 }
 
 void Board::shuffle() {

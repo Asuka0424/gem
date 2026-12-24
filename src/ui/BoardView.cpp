@@ -51,13 +51,19 @@ void drawGem(QPainter& painter, Gem gem, QPointF center, qreal scale = 1, qreal 
         painter.setPen(QPen(Qt::white, 2));//设置白色画笔 线宽为2
         painter.setBrush(Qt::NoBrush);//不填充内部
 
-        if (gem.special == 1) {//绘制条纹标记
-            painter.drawLine(QPointF(-12, 4), QPointF(8, -9));
-            painter.drawLine(QPointF(-8, 9), QPointF(12, -4));
+        if (gem.special == 1) {//横条纹：清除整行
+            painter.drawLine(QPointF(-12, -5), QPointF(12, -5));
+            painter.drawLine(QPointF(-12, 5), QPointF(12, 5));
+        } else if (gem.special == 4) {//竖条纹：清除整列
+            painter.drawLine(QPointF(-5, -12), QPointF(-5, 12));
+            painter.drawLine(QPointF(5, -12), QPointF(5, 12));
         } else if (gem.special == 2) {//绘制圆形标记
             painter.drawEllipse(QPointF(0, 0), 9, 9);
         } else {//其他特殊宝石绘制菱形标记
-            painter.drawPolygon(QPolygonF{{0,-12},{10,0},{0,12},{-10,0}});
+            QPolygonF diamond;
+            diamond << QPointF(0, -12) << QPointF(10, 0)
+                    << QPointF(0, 12) << QPointF(-10, 0);
+            painter.drawPolygon(diamond);
         }
     }
 
@@ -95,6 +101,8 @@ void BoardView::setInteractive(bool enabled)//设置棋盘是否允许操作
     if (!interactive_) {//禁止操作时清除悬停和鼠标按下状态
         setHovered(std::nullopt);//nullopt表示optional为空
         pressed_.reset();
+        hintFirst_.reset();
+        hintSecond_.reset();
     }
 
     update();//请求重新绘制
@@ -104,6 +112,16 @@ void BoardView::clearSelection()//清除选中状态
 {
     selected_.reset();//清空optional中的选中坐标
     update();//请求重新绘制
+}
+
+void BoardView::setHint(std::optional<Pos> first, std::optional<Pos> second)//设置或清除提示格子
+{
+    if (hintFirst_ == first && hintSecond_ == second)
+        return;
+
+    hintFirst_ = first;
+    hintSecond_ = second;
+    update();
 }
 
 void BoardView::paintEvent(QPaintEvent*)//Qt绘制事件 update后由Qt调用
@@ -153,6 +171,8 @@ void BoardView::paintEvent(QPaintEvent*)//Qt绘制事件 update后由Qt调用
             const bool selected = selected_ && *selected_ == position;//判断是否为选中格
             const bool focused = interactive_ && hasFocus() && focus_ == position;//判断是否为键盘焦点格
             const bool hovered = hovered_ && *hovered_ == position;//判断是否为鼠标悬停格
+            const bool hint = (hintFirst_ && *hintFirst_ == position) ||
+                (hintSecond_ && *hintSecond_ == position);//判断是否为提示格
 
             const bool hit = frame && frame->phase == Phase::Match && contains(frame->matched, position);//判断是否为当前消除的格子
 
@@ -165,6 +185,12 @@ void BoardView::paintEvent(QPaintEvent*)//Qt绘制事件 update后由Qt调用
                 p.setPen(QPen(selected ? gold : QColor("#e5c795"), 1.5));//设置高亮边框颜色及宽度
 
                 p.drawRoundedRect(bounds.adjusted(3, 3, -3, -3), 5, 5);//绘制圆角高亮矩形
+            }
+
+            if (hint) {//提示交换的两个格子使用绿色边框
+                p.setBrush(QColor(110, 255, 160, 40));
+                p.setPen(QPen(QColor("#7ef0a0"), 2));
+                p.drawRoundedRect(bounds.adjusted(3, 3, -3, -3), 5, 5);
             }
 
             if (hit && moving) {//绘制消除时向外扩散的边框
@@ -251,6 +277,8 @@ std::optional<Pos> BoardView::cellAt(QPoint point)//将鼠标像素坐标转换�
 
 void BoardView::select(Pos cell)//选择指定格子
 {
+    hintFirst_.reset();
+    hintSecond_.reset();
     focus_ = cell;//更新键盘焦点
 
     if (selected_ && *selected_ == cell) {//重复点击同一格
@@ -318,6 +346,8 @@ bool BoardView::tryDragSwap(QPoint point)//尝试通过拖动交换宝石
         return false;
 
     pressed_.reset();//清空按下状态 防止一次拖动重复触发交换
+    hintFirst_.reset();
+    hintSecond_.reset();
     focus_ = to;//将焦点移动到目标格子
     clearSelection();//清除选中状态
 

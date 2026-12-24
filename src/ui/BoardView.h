@@ -3,6 +3,7 @@
 #include "ui/AnimationController.h"
 
 #include <QWidget>
+#include <optional>
 
 class BoardView final : public QWidget {//继承Qt界面控件 final不允许其他类继承
     Q_OBJECT //启用Qt元对象系统
@@ -11,6 +12,7 @@ public:
 
     void setInteractive(bool enabled);//设置棋盘是否允许玩家操作
     void clearSelection();//清除当前选中的宝石
+    void setHint(std::optional<Pos> first, std::optional<Pos> second);//设置或清除提示格子
 
 signals:
     void swapRequested(Pos first, Pos second);//发出交换请求 传递两个宝石的坐标
@@ -34,6 +36,8 @@ private:
     QPoint pressPoint_;//鼠标按下时的像素坐标 用于计算拖动距离
     std::optional<Pos> selected_;//当前选中的格子
     std::optional<Pos> hovered_;//当前鼠标悬停的格子
+    std::optional<Pos> hintFirst_;//提示交换的第一个格子
+    std::optional<Pos> hintSecond_;//提示交换的第二个格子
     QVariantAnimation hoverPulse_;//悬停时的呼吸动画
     Pos focus_{};//当前键盘焦点所在格子 值初始化
     bool interactive_ = false;//是否允许玩家操作 默认禁止

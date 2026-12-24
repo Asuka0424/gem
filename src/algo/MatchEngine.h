@@ -7,6 +7,7 @@
 // 一组要被消除的格子
 struct MatchGroup {
     std::vector<Pos> cells;
+    std::vector<Pos> runCells; // 本组完整连续段（含横纵交叉格）
     bool horizontal = true;   // 横向三连还是纵向三连
     int originalLength = 0;   // 原始连续长度（横向与纵向交叉去重前）
 };

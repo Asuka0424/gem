@@ -24,6 +24,15 @@ static void testPos() {
     CHECK(Pos{1, 2} != Pos{2, 1});
 }
 
+static void testBoardSeed() {
+    Board a(12345u);
+    Board b(12345u);
+
+    for (int r = 0; r < Board::kRows; ++r)
+        for (int c = 0; c < Board::kCols; ++c)
+            CHECK(a.at(Pos{r, c}).type == b.at(Pos{r, c}).type);
+}
+
 static void testBoardBasics() {
     Board b;
     b.clear();
@@ -71,12 +80,28 @@ static void testScoreReset() {
     CHECK(s.total() == 0);
 }
 
+static void testScoreSetTotal() {
+    ScoreManager s;
+    s.setTotal(123);
+    CHECK(s.total() == 123);
+}
+
+static void testFindMove() {
+    Board b;
+    Pos a;
+    Pos c;
+    CHECK(b.findValidMove(a, c));
+}
+
 int main() {
     testPos();
+    testBoardSeed();
     testBoardBasics();
     testSwap();
     testErase();
     testScoreReset();
+    testScoreSetTotal();
+    testFindMove();
 
     if (g_failed == 0) {
         std::printf("OK: all core tests passed\n");

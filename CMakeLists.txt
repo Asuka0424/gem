@@ -4,6 +4,7 @@ project(GemCrush LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 # ---------------------------------------------------------------------------
 # 核心库：棋盘 + 算法，不依赖 Qt。
@@ -37,10 +38,18 @@ if(QT_FOUND)
     add_executable(gem-crush WIN32
         src/main.cpp
         src/game/GameController.cpp
+        src/game/GameFeed.h
+        src/ui/AnimationController.cpp
+        src/ui/SoundPlayer.cpp
         src/ui/MainWindow.cpp
         src/ui/BoardView.cpp
+        assets/artwork.qrc
     )
     target_link_libraries(gem-crush PRIVATE gemcore Qt${QT_VERSION_MAJOR}::Widgets)
+
+    if(WIN32)
+        target_link_libraries(gem-crush PRIVATE winmm)
+    endif()
 
     message(STATUS "Qt ${QT_VERSION_MAJOR} 已找到，将编译图形界面 gem-crush")
 else()

@@ -1,40 +1,42 @@
 #pragma once
 
-#include <QObject>
-#include <vector>
+#include <stack>
 
-#include "algo/MatchEngine.h"
 #include "algo/ResolutionEngine.h"
 #include "algo/ScoreManager.h"
 #include "core/Board.h"
-#include "game/GameState.h"
+#include "game/GameFeed.h"
 
-// 游戏总控：把棋盘、算法、界面接起来，对界面只发信号。
-// 这是四个人唯一的"接头处"，信号表定死后不要随便改。
-class GameController : public QObject {
+// 游戏总控：把棋盘、算法和界面接起来。
+class GameController final : public GameFeed {
     Q_OBJECT
 
 public:
     explicit GameController(QObject* parent = nullptr);
 
-    const Board& board() const { return board_; }
-    int score() const { return score_.total(); }
-    GameState state() const { return state_; }
+    static constexpr int kInitialMoves = 30;
 
-    // 玩家请求交换相邻两格
-    void requestSwap(Pos a, Pos b);
-    void newGame();
-
-signals:
-    void gemsSwapped(Pos a, Pos b);
-    void gemsMatched(std::vector<Pos> cells, int comboIndex);
-    void gemsFell(std::vector<FallMove> moves);
-    void scoreChanged(int score);
-    void gameOver();
+    void newGame() override;
+    void nextLevel() override;
+    void acknowledgeTarget() override;
+    bool canUndo() const override;
+    void undo() override;
+    void requestSwap(Pos a, Pos b) override;
+    bool findHint(Pos& a, Pos& b) const override;
+    bool saveToFile(const std::string& path) const override;
+    bool loadFromFile(const std::string& path) override;
 
 private:
+    GameSnapshot snapshot() const;
+    BoardImage imageOfBoard() const;
+
     Board board_;
     ScoreManager score_;
     ResolutionEngine resolver_;
-    GameState state_ = GameState::Idle;
+    int movesLeft_ = kInitialMoves;
+    int level_ = 1;
+    int targetScore_ = 0;
+    bool targetAnnounced_ = false;
+    bool finished_ = false;
+    std::stack<GameSnapshot> history_;
 };

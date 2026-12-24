@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <vector>
 
 #include "core/Gem.h"
@@ -19,6 +20,7 @@ public:
     static constexpr int kCols = 8;
 
     Board();
+    explicit Board(std::uint32_t seed);
 
     // ---------- 基础访问 ----------
     bool inside(Pos p) const;
@@ -41,6 +43,9 @@ public:
 
     // 是否还存在"交换一次就能消除"的走法；没有就需要洗牌
     bool hasValidMove() const;
+
+    // 找出一个有效交换，返回 true 时填入 a、b
+    bool findValidMove(Pos& a, Pos& b) const;
 
     // 洗牌：重新排列所有宝石，保证洗完后没有现成三连、且至少存在一步可解
     void shuffle();

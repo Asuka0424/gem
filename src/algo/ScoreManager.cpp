@@ -5,6 +5,11 @@ void ScoreManager::reset() {
     combo_ = 0;
 }
 
+void ScoreManager::setTotal(int total) {
+    total_ = total;
+    combo_ = 0;
+}
+
 int ScoreManager::addMatch(int matchedCellsLen, int comboIndex) {
     if (matchedCellsLen <= 0 || comboIndex < 0) return 0;
 

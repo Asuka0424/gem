@@ -1,6 +1,8 @@
 #include "ui/MainWindow.h"
 #include "ui/DigitArt.h" //数字贴图绘制
+#include "ui/SoundPlayer.h" //游戏音效
 
+#include <QCoreApplication> //获取程序运行目录
 #include <QFrame> //Qt框架控件
 #include <QGraphicsProxyWidget> //将普通QWidget嵌入图形场景
 #include <QGraphicsScene> //Qt图形场景
@@ -202,13 +204,18 @@ MainWindow::MainWindow(GameFeed& feed, QWidget* parent)
     resize(designWidth, designHeight);//设置窗口初始大小
     setMinimumSize(864, 486);//限制窗口最小尺寸
 
+    hintTimer_.setSingleShot(true);//空闲提示只触发一次
+    hintTimer_.setInterval(5000);//空闲 5 秒后给出提示
+    connect(&hintTimer_, &QTimer::timeout, this, &MainWindow::showHint);
+
     start_ = new Surface(true);//创建开始界面
     game_ = new Surface(false);//创建游戏界面
+    settings_ = new Surface(true);//创建设置界面
 
     //创建开始界面标题及按钮
     label(start_, {145, 346, 900, 130}, QStringLiteral("宝石消消乐"), 112, ink, QFont::Bold);
 
-    auto* startButton = button(start_, {151, 626, 253, 64}, QStringLiteral("开始游戏   →"), true);
+    auto* startButton = button(start_, {151, 600, 253, 64}, QStringLiteral("开始游戏   →"), true);
 
     startButton->setObjectName(QStringLiteral("startGame"));//设置按钮对象名称
 
@@ -218,12 +225,74 @@ MainWindow::MainWindow(GameFeed& feed, QWidget* parent)
         board_->setFocus();//使棋盘获得键盘焦点
     });
 
+    auto* settingsButton = button(start_, {151, 686, 253, 64}, QStringLiteral("设置"));//打开设置
+
+    auto* exitButton = button(start_, {151, 772, 253, 64}, QStringLiteral("退出游戏"));//退出程序
+
+    connect(settingsButton, &QPushButton::clicked, this, [this] {//切换到设置界面
+        showScreen(Screen::Settings);
+        if (settingsSoundButton_) settingsSoundButton_->setFocus();
+    });
+
+    connect(exitButton, &QPushButton::clicked, this, [] {//关闭游戏
+        QCoreApplication::quit();
+    });
+
+    //创建设置界面
+    label(settings_, {145, 300, 900, 130}, QStringLiteral("设置"), 112, ink, QFont::Bold);
+
+    settingsSoundButton_ = button(settings_, {151, 520, 420, 64}, QStringLiteral("音效：开"));
+
+    settingsSoundButton_->setObjectName(QStringLiteral("soundToggle"));
+    settingsSoundButton_->setCheckable(true);
+    settingsSoundButton_->setChecked(soundEnabled_);
+
+    settingsHintButton_ = button(settings_, {151, 606, 420, 64}, QStringLiteral("消除提示：开"));
+
+    settingsHintButton_->setObjectName(QStringLiteral("hintSetting"));
+    settingsHintButton_->setCheckable(true);
+    settingsHintButton_->setChecked(hintEnabled_);
+
+    auto* backButton = button(settings_, {151, 720, 253, 64}, QStringLiteral("返回"), true);
+
+    connect(settingsSoundButton_, &QPushButton::toggled, this, [this](bool checked) {//切换音效
+        soundEnabled_ = checked;
+        settingsSoundButton_->setText(checked ? QStringLiteral("音效：开")
+                                             : QStringLiteral("音效：关"));
+        if (checked) SoundPlayer::playMatch(2);
+    });
+
+    connect(settingsHintButton_, &QPushButton::toggled, this, [this](bool checked) {//切换消除提示
+        hintEnabled_ = checked;
+        settingsHintButton_->setText(checked ? QStringLiteral("消除提示：开")
+                                            : QStringLiteral("消除提示：关"));
+        if (hintButton_) {
+            hintButton_->setChecked(checked);
+            hintButton_->setText(checked ? QStringLiteral("提示：开")
+                                         : QStringLiteral("提示：关"));
+        }
+        refresh();
+    });
+
+    connect(backButton, &QPushButton::clicked, this, [this, startButton] {//返回主菜单
+        showScreen(Screen::Start);
+        startButton->setFocus();
+    });
+
     //创建游戏分数及剩余步数标签
     label(game_, {629, 116, 90, 52}, QStringLiteral("分数"), 17, muted);
 
     score_ = label(game_, {714, 107, 198, 66}, QStringLiteral("0"), 53, ink, QFont::DemiBold, true);//创建带滚动动画的分数标签
 
     score_->setObjectName(QStringLiteral("score"));
+
+    level_ = label(game_, {629, 58, 260, 36}, QStringLiteral("第 1 关"), 19, accent);//当前关卡标签
+
+    level_->setObjectName(QStringLiteral("level"));
+
+    target_ = label(game_, {900, 58, 420, 36}, QStringLiteral("目标分数 900"), 19, muted);//目标分数标签
+
+    target_->setObjectName(QStringLiteral("target"));
 
     label(game_, {974, 116, 110, 52}, QStringLiteral("剩余步数"), 17, muted);
 
@@ -244,6 +313,18 @@ MainWindow::MainWindow(GameFeed& feed, QWidget* parent)
     board_->setGeometry((designWidth - boardWidth) / 2, 206, boardWidth, boardWidth);//使棋盘在界面中水平居中
 
     board_->setObjectName(QStringLiteral("board"));
+
+    combo_ = label(game_, {760, 286, 400, 84}, {}, 42, accent, QFont::Bold);//连击提示
+
+    combo_->setAlignment(Qt::AlignCenter);
+
+    combo_->setAttribute(Qt::WA_TransparentForMouseEvents);//不阻挡棋盘点击
+
+    combo_->setObjectName(QStringLiteral("combo"));
+
+    combo_->hide();
+
+    combo_->raise();
 
     //创建暂停菜单按钮
     menuButton_ = button(game_, {80, 1000, 127, 43}, QStringLiteral("菜单"));
@@ -269,18 +350,36 @@ MainWindow::MainWindow(GameFeed& feed, QWidget* parent)
 
     results_->setGeometry(690, 390, 540, 322);//设置结算面板位置及大小
 
-    label(results_, {35, 28, 470, 46}, QStringLiteral("本局结束"), 30, ink, QFont::DemiBold)->setAlignment(Qt::AlignCenter);//结算标题居中
+    resultTitle_ = label(results_, {35, 28, 470, 46}, QStringLiteral("本局结束"), 30, ink, QFont::DemiBold);//结算标题
 
-    label(results_, {35, 81, 470, 28}, QStringLiteral("最终分数"), 17, muted)->setAlignment(Qt::AlignCenter);
+    resultTitle_->setAlignment(Qt::AlignCenter);//结算标题居中
+
+    resultSubtitle_ = label(results_, {35, 81, 470, 28}, QStringLiteral("最终分数"), 17, muted);//结算说明
+
+    resultSubtitle_->setAlignment(Qt::AlignCenter);
 
     resultScore_ = label(results_, {35, 104, 470, 106}, {}, 82, accent, QFont::DemiBold, true);//创建最终分数数字标签
 
     resultScore_->setAlignment(Qt::AlignCenter);
     resultScore_->setObjectName(QStringLiteral("resultScore"));
 
-    auto* again = button(results_, {161, 240, 218, 50}, QStringLiteral("再来一局"), true);//创建重新游戏按钮
+    continueButton_ = button(results_, {70, 240, 190, 50}, QStringLiteral("继续玩"), true);//达到目标后继续当前关
 
-    connect(again, &QPushButton::clicked, &feed_, &GameFeed::newGame);//点击按钮时直接调用游戏接口的新游戏函数
+    nextButton_ = button(results_, {280, 240, 190, 50}, QStringLiteral("下一关"), true);//直接进入下一关
+
+    againButton_ = button(results_, {175, 240, 190, 50}, QStringLiteral("再来一局"), true);//未过关时重试
+
+    connect(continueButton_, &QPushButton::clicked, this, [this] {//继续当前关卡
+        feed_.acknowledgeTarget();
+        settled_.targetAnnounced = true;
+        refresh();
+    });
+
+    connect(nextButton_, &QPushButton::clicked, this, [this] {//进入下一关
+        feed_.nextLevel();
+    });
+
+    connect(againButton_, &QPushButton::clicked, &feed_, &GameFeed::newGame);//点击按钮时直接调用游戏接口的新游戏函数
 
     //创建暂停菜单
     menu_ = new QWidget(game_);
@@ -296,18 +395,31 @@ MainWindow::MainWindow(GameFeed& feed, QWidget* parent)
 
     panel->setObjectName(QStringLiteral("menuPanel"));
     panel->setAttribute(Qt::WA_StyledBackground);
-    panel->setGeometry(740, 370, 440, 340);//设置菜单面板位置及大小
+    panel->setGeometry(700, 270, 520, 540);//设置菜单面板位置及大小
 
-    label(panel, {40, 29, 360, 48}, QStringLiteral("菜单"), 30, ink, QFont::DemiBold)->setAlignment(Qt::AlignCenter);
+    label(panel, {40, 29, 440, 48}, QStringLiteral("菜单"), 30, ink, QFont::DemiBold)->setAlignment(Qt::AlignCenter);
 
-    //创建暂停菜单的三个操作按钮
-    resumeButton_ = button(panel, {42, 102, 356, 52}, QStringLiteral("返回游戏"), true);
+    resumeButton_ = button(panel, {60, 85, 400, 50}, QStringLiteral("返回游戏"), true);
     resumeButton_->setObjectName(QStringLiteral("resumeGame"));
 
-    auto* restart = button(panel, {42, 171, 356, 52}, QStringLiteral("重新开始"));
+    auto* restart = button(panel, {60, 145, 400, 50}, QStringLiteral("重新开始"));
     restart->setObjectName(QStringLiteral("restart"));
 
-    auto* home = button(panel, {42, 240, 356, 52}, QStringLiteral("主菜单"));
+    undoButton_ = button(panel, {60, 205, 400, 50}, QStringLiteral("撤销上一步"));
+    undoButton_->setObjectName(QStringLiteral("undoMove"));
+
+    hintButton_ = button(panel, {60, 265, 400, 50}, QStringLiteral("提示：开"));
+    hintButton_->setObjectName(QStringLiteral("hintToggle"));
+    hintButton_->setCheckable(true);
+    hintButton_->setChecked(hintEnabled_);
+
+    auto* saveButton = button(panel, {60, 325, 400, 50}, QStringLiteral("保存进度"));
+    saveButton->setObjectName(QStringLiteral("saveGame"));
+
+    auto* loadButton = button(panel, {60, 385, 400, 50}, QStringLiteral("读取进度"));
+    loadButton->setObjectName(QStringLiteral("loadGame"));
+
+    auto* home = button(panel, {60, 445, 400, 50}, QStringLiteral("主菜单"));
     home->setObjectName(QStringLiteral("returnToStart"));
 
     connect(resumeButton_, &QPushButton::clicked, this, [this] { setMenuOpen(false); });//返回游戏时关闭菜单
@@ -315,6 +427,39 @@ MainWindow::MainWindow(GameFeed& feed, QWidget* parent)
     connect(restart, &QPushButton::clicked, this, [this] {//点击重新开始时执行
         feed_.newGame();//创建新游戏
         setMenuOpen(false);//关闭暂停菜单
+    });
+
+    connect(undoButton_, &QPushButton::clicked, this, [this] {//撤销上一步
+        feed_.undo();
+        setMenuOpen(false);
+    });
+
+    connect(hintButton_, &QPushButton::toggled, this, [this](bool checked) {//切换提示开关
+        hintEnabled_ = checked;
+        hintButton_->setText(checked ? QStringLiteral("提示：开") : QStringLiteral("提示：关"));
+        if (settingsHintButton_) {
+            settingsHintButton_->setChecked(checked);
+            settingsHintButton_->setText(checked ? QStringLiteral("消除提示：开")
+                                                 : QStringLiteral("消除提示：关"));
+        }
+        refresh();
+    });
+
+    const std::string savePath =
+        QCoreApplication::applicationDirPath().toStdString() + "/gemcrush_save.txt";
+
+    connect(saveButton, &QPushButton::clicked, this, [this, savePath] {//保存当前进度
+        status_->setText(feed_.saveToFile(savePath) ? QStringLiteral("进度已保存")
+                                                    : QStringLiteral("保存失败"));
+    });
+
+    connect(loadButton, &QPushButton::clicked, this, [this, savePath] {//读取上次保存的进度
+        if (feed_.loadFromFile(savePath)) {
+            setMenuOpen(false);
+            status_->setText(QStringLiteral("已读取存档"));
+        } else {
+            status_->setText(QStringLiteral("没有可读取的存档"));
+        }
     });
 
     connect(home, &QPushButton::clicked, this, [this, startButton] {//点击主菜单时执行
@@ -349,6 +494,7 @@ MainWindow::MainWindow(GameFeed& feed, QWidget* parent)
     connect(&animation_, &AnimationController::finished, this, &MainWindow::finishPlayback);//所有动画播放结束后进行结算
 
     canvas->addWidget(game_);//将游戏界面加入图形场景
+    canvas->addWidget(settings_);//将设置界面加入图形场景
     canvas->addWidget(start_);//将开始界面加入图形场景
 
     showScreen(Screen::Start);//初始显示开始界面
@@ -359,6 +505,10 @@ void MainWindow::showScreen(Screen screen)//根据枚举值切换界面
 {
     start_->setVisible(screen == Screen::Start);//当前为开始界面时显示start_
     game_->setVisible(screen == Screen::Game);//当前为游戏界面时显示game_
+    settings_->setVisible(screen == Screen::Settings);//当前为设置界面时显示settings_
+
+    if (screen != Screen::Game)
+        hintTimer_.stop();
 }
 
 void MainWindow::setMenuOpen(bool open)//设置暂停菜单是否打开
@@ -405,7 +555,10 @@ void MainWindow::resetGame(const GameSnapshot& snapshot)//根据新的游戏快�
     animation_.reset(snapshot.board);//根据新棋盘重置动画控制器
 
     board_->clearSelection();//清除棋盘选中状态
+    board_->setHint(std::nullopt, std::nullopt);//清除提示
     board_->setFocus();//使棋盘获得键盘焦点
+
+    combo_->hide();//清除连击提示
 
     status_->clear();//清空游戏状态提示
 
@@ -435,6 +588,22 @@ void MainWindow::updateFrame()//当前动画帧开始时更新界面
 
     setDigits(score_, QString::number(frame.score));//将当前帧分数转换为字符串并更新数字标签
 
+    const bool showCombo = frame.combo > 1 &&
+        (frame.phase == Phase::Match || frame.phase == Phase::Fall);//第二连开始才显示连击
+
+    combo_->setVisible(showCombo);
+
+    if (showCombo)
+        combo_->setText(QStringLiteral("连击 x%1").arg(frame.combo));
+
+    if (soundEnabled_) {
+        if (frame.phase == Phase::Swap)
+            SoundPlayer::playSwap();
+        else if (frame.phase == Phase::Match)
+            SoundPlayer::playMatch(frame.combo);
+        else if (frame.phase == Phase::Return)
+            SoundPlayer::playReturn();
+    }
 }
 
 void MainWindow::finishPlayback()//所有动画播放完成后进行本轮结算
@@ -455,7 +624,13 @@ void MainWindow::finishPlayback()//所有动画播放完成后进行本轮结算
         settled_ = pendingTurn_->settled;//采用本轮最终游戏快照 更新棋盘 分数及剩余步数
 
         if (settled_.finished)//判断本局游戏是否结束
-            status_->setText(QStringLiteral("本局已结束。"));
+            status_->setText(settled_.won ? QStringLiteral("目标达成。")
+                                          : QStringLiteral("本局已结束。"));
+
+        if (settled_.finished && settled_.won && soundEnabled_)
+            SoundPlayer::playWin();//过关时播放胜利音效
+
+        combo_->hide();//动画结束时隐藏连击提示
 
         pendingTurn_.reset();//清空已经结算的游戏结果
 
@@ -469,18 +644,78 @@ void MainWindow::refresh()//根据当前游戏状态刷新界面
 {
     const bool playing = pendingTurn_.has_value() || awaitingTurn_;//判断是否正在等待游戏结果或播放动画
 
-    const bool interactive = !menu_->isVisible() && !playing && !settled_.finished;//菜单关闭 没有待处理结果且游戏未结束时允许操作
+    const bool targetPrompt = !settled_.finished && settled_.targetReached &&
+        !settled_.targetAnnounced;//达到目标后等待玩家选择继续或下一关
+
+    const bool interactive = game_->isVisible() && !menu_->isVisible() &&
+        !playing && !settled_.finished && !targetPrompt;//游戏界面可见 菜单关闭 没有待处理结果且游戏未结束时允许操作
 
     board_->setInteractive(interactive);//更新棋盘交互状态
+
+    if (undoButton_)
+        undoButton_->setEnabled(feed_.canUndo());//有历史局面时才允许撤销
 
     const auto& frame = animation_.frame();
     setDigits(score_, QString::number(frame ? frame->score : settled_.score));//暂停时保留当前帧分数
 
     setDigits(moves_, QString::number(settled_.movesLeft));//更新剩余步数
 
-    results_->setVisible(settled_.finished);//游戏结束时显示结算界面
+    level_->setText(QStringLiteral("第 %1 关").arg(settled_.level));//更新当前关卡
 
-    if (results_->isVisible())//结算界面可见时更新最终分数
+    target_->setText(QStringLiteral("目标分数 %1").arg(settled_.targetScore));//更新目标分数
+
+    const bool showCombo = frame && frame->combo > 1 &&
+        (frame->phase == Phase::Match || frame->phase == Phase::Fall);//动画帧处于连击时显示
+
+    combo_->setVisible(showCombo);
+
+    if (showCombo)
+        combo_->setText(QStringLiteral("连击 x%1").arg(frame->combo));
+
+    const bool showResults = settled_.finished || targetPrompt;//游戏结束或达到目标时显示面板
+
+    results_->setVisible(showResults);
+
+    if (showResults) {//根据状态显示继续、下一关或重试按钮
+        continueButton_->hide();
+        nextButton_->hide();
+        againButton_->hide();
         setDigits(resultScore_, QString::number(settled_.score));
 
+        if (settled_.finished) {
+            resultTitle_->setText(settled_.won ? QStringLiteral("过关！")
+                                                : QStringLiteral("未达成目标"));
+            resultSubtitle_->setText(
+                QStringLiteral("最终分数 / 目标 %1").arg(settled_.targetScore));
+            if (settled_.won) {
+                nextButton_->setGeometry(175, 240, 190, 50);
+                nextButton_->show();
+            } else {
+                againButton_->show();
+            }
+        } else {
+            resultTitle_->setText(QStringLiteral("目标达成！"));
+            resultSubtitle_->setText(QStringLiteral("继续玩，或者直接进入下一关"));
+            continueButton_->show();
+            nextButton_->setGeometry(280, 240, 190, 50);
+            nextButton_->show();
+        }
+    }
+
+    if (interactive && hintEnabled_)
+        hintTimer_.start();//空闲后给出提示
+    else
+        hintTimer_.stop();
+}
+
+void MainWindow::showHint()//空闲时显示一个可消除交换
+{
+    if (!hintEnabled_ || pendingTurn_ || awaitingTurn_ || settled_.finished ||
+        !game_->isVisible() || menu_->isVisible() || animation_.running())
+        return;
+
+    Pos a;
+    Pos b;
+    if (feed_.findHint(a, b))
+        board_->setHint(a, b);
 }

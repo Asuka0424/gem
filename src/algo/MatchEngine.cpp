@@ -44,6 +44,7 @@ std::vector<MatchGroup> MatchEngine::findAll(const Board& b) {
 
                     for (int k = i; k < j; ++k) {
                         Pos p = horizontal ? Pos{line, k} : Pos{k, line};
+                        group.runCells.push_back(p);
                         if (!seen[p.row][p.col]) {
                             seen[p.row][p.col] = true;
                             group.cells.push_back(p);
