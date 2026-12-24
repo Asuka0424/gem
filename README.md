@@ -8,7 +8,7 @@
 
 Windows 64 位免安装版在 [Releases](https://github.com/Asuka0424/gem/releases/latest) 中下载：
 
-1. 下载 `宝石消消乐_Windows_x64.zip`。
+1. 下载 `GemCrush_Windows_x64.zip`。
 2. 解压到任意目录。
 3. 双击 `gem-crush.exe` 运行。
 
